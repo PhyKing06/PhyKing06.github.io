@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPM Network Diagram — Building Construction</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0c0e13;
+    --surface: #14171e;
+    --surface2: #1b1f29;
+    --border: #2a2f3d;
+    --text: #e2e4e9;
+    --text-dim: #7a8098;
+    --critical: #ff4d6a;
+    --critical-glow: rgba(255, 77, 106, 0.25);
+    --noncritical: #3b82f6;
+    --noncritical-dim: rgba(59, 130, 246, 0.15);
+    --accent: #a78bfa;
+    --green: #34d399;
+    --orange: #fb923c;
+    --yellow: #fbbf24;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    background: linear-gradient(180deg, var(--bg) 60%, transparent);
+    padding: 20px 32px 40px;
+    pointer-events: none;
+  }
+  .header > * { pointer-events: auto; }
+  .header h1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .header h1 span { color: var(--critical); }
+  .header-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+    align-items: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+  .legend-dot.crit { background: var(--critical); box-shadow: 0 0 6px var(--critical-glow); }
+  .legend-dot.noncrit { background: var(--noncritical); }
+
+  /* ── PHASE FILTER PILLS ── */
+  .phase-filters {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .phase-pill {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-dim);
+    transition: all 0.2s;
+    user-select: none;
+  }
+  .phase-pill:hover { border-color: var(--accent); color: var(--text); }
+  .phase-pill.active {
+    background: var(--accent);
+    color: #0c0e13;
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* ── ZOOM CONTROLS ── */
+  .controls {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-btn {
+    width: 40px; height: 40px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover { background: var(--surface2); border-color: var(--accent); }
+
+  /* ── STATS BAR ── */
+  .stats-bar {
+    position: fixed;
+    bottom: 24px; left: 24px;
+    z-index: 100;
+    display: flex;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-size: 12px;
+  }
+  .stat-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 600; }
+  .stat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* ── CANVAS ── */
+  #canvas-wrap {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #canvas-wrap:active { cursor: grabbing; }
+
+  svg {
+    will-change: transform;
+  }
+
+  /* ── NODE STYLES ── */
+  .node-group { cursor: pointer; }
+  .node-group:hover .node-body { filter: brightness(1.2); }
+
+  .node-body {
+    rx: 8; ry: 8;
+    transition: filter 0.15s;
+  }
+  .node-body.critical {
+    fill: var(--surface2);
+    stroke: var(--critical);
+    stroke-width: 2;
+    filter: drop-shadow(0 0 8px var(--critical-glow));
+  }
+  .node-body.noncritical {
+    fill: var(--surface2);
+    stroke: var(--noncritical);
+    stroke-width: 1.2;
+    opacity: 0.75;
+  }
+
+  .node-id {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .node-name {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px;
+    fill: var(--text);
+  }
+  .node-dur {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    fill: var(--text-dim);
+  }
+
+  /* ── EDGES ── */
+  .edge-critical {
+    stroke: var(--critical);
+    stroke-width: 1.8;
+    opacity: 0.7;
+    fill: none;
+    marker-end: url(#arrow-crit);
+  }
+  .edge-noncritical {
+    stroke: var(--noncritical);
+    stroke-width: 1;
+    opacity: 0.3;
+    fill: none;
+    stroke-dasharray: 4 3;
+    marker-end: url(#arrow-nc);
+  }
+
+  /* ── PHASE LABEL ── */
+  .phase-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    fill: var(--accent);
+    opacity: 0.5;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+  }
+
+  /* ── TOOLTIP ── */
+  .tooltip {
+    position: fixed;
+    z-index: 200;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    max-width: 280px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip .tt-id { font-family: 'JetBrains Mono'; font-weight: 600; color: var(--accent); }
+  .tooltip .tt-name { font-weight: 500; margin: 4px 0; }
+  .tooltip .tt-meta { color: var(--text-dim); font-size: 11px; line-height: 1.6; }
+  .tooltip .tt-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+  .tooltip .tt-badge.crit { background: var(--critical); color: #fff; }
+  .tooltip .tt-badge.nc { background: var(--noncritical); color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Building Construction — <span>Critical Path Method</span></h1>
+  <div class="header-row">
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot crit"></div> Critical Path</div>
+      <div class="legend-item"><div class="legend-dot noncrit"></div> Non-Critical</div>
+    </div>
+    <div class="phase-filters" id="phaseFilters"></div>
+  </div>
+</div>
+
+<div class="stats-bar" id="statsBar"></div>
+
+<div class="controls">
+  <button class="ctrl-btn" onclick="zoomIn()">+</button>
+  <button class="ctrl-btn" onclick="zoomOut()">−</button>
+  <button class="ctrl-btn" onclick="resetView()" style="font-size:13px">⟲</button>
+</div>
+
+<div id="canvas-wrap">
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ── DATA ──
+const tasks = [
+  {id:"1.1",name:"Designing of building",dur:8,start:"01/06/2025",pred:[],crit:true,phase:"Planning"},
+  {id:"1.2",name:"Approval of design from client",dur:3,start:"10/06/2025",pred:["1.1"],crit:true,phase:"Planning"},
+  {id:"1.3",name:"Estimation of materials & costs",dur:3,start:"13/06/2025",pred:["1.2"],crit:true,phase:"Planning"},
+  {id:"1.4",name:"Taking required permissions",dur:5,start:"17/06/2025",pred:["1.3"],crit:true,phase:"Planning"},
+  {id:"1.5",name:"Acquiring land",dur:5,start:"17/06/2025",pred:["1.3"],crit:true,phase:"Planning"},
+  {id:"1.6",name:"Hiring contractors",dur:3,start:"23/06/2025",pred:["1.4","1.5"],crit:true,phase:"Planning"},
+  {id:"2.1",name:"Clearing plot",dur:2,start:"26/06/2025",pred:["1.6"],crit:true,phase:"Site Prep"},
+  {id:"2.2",name:"Marking boundaries",dur:1,start:"28/06/2025",pred:["2.1"],crit:true,phase:"Site Prep"},
+  {id:"2.3",name:"Soil testing",dur:2,start:"28/06/2025",pred:["2.1"],crit:false,phase:"Site Prep"},
+  {id:"3.1",name:"Excavation",dur:6,start:"30/06/2025",pred:["2.2"],crit:true,phase:"Earthwork"},
+  {id:"3.2",name:"Layout and backfilling",dur:4,start:"07/07/2025",pred:["3.1"],crit:false,phase:"Earthwork"},
+  {id:"3.3",name:"Filling plinth level",dur:3,start:"11/07/2025",pred:["3.2"],crit:false,phase:"Earthwork"},
+  {id:"3.4",name:"Compaction",dur:2,start:"15/07/2025",pred:["3.3"],crit:false,phase:"Earthwork"},
+  {id:"4.1",name:"Levelling compacted soil",dur:2,start:"07/07/2025",pred:["3.1"],crit:true,phase:"Foundation"},
+  {id:"4.2",name:"Footing operations",dur:4,start:"09/07/2025",pred:["4.1"],crit:true,phase:"Foundation"},
+  {id:"4.3",name:"Reinforcing installation",dur:5,start:"14/07/2025",pred:["4.2"],crit:true,phase:"Foundation"},
+  {id:"4.4",name:"Pouring & curing concrete",dur:7,start:"19/07/2025",pred:["4.3"],crit:true,phase:"Foundation"},
+  {id:"4.5",name:"Foundation inspection",dur:1,start:"28/07/2025",pred:["4.4"],crit:true,phase:"Foundation"},
+  {id:"5.1",name:"Pipe laying",dur:5,start:"29/07/2025",pred:["4.5"],crit:true,phase:"Basement"},
+  {id:"5.2",name:"Bore construction",dur:4,start:"29/07/2025",pred:["4.5"],crit:false,phase:"Basement"},
+  {id:"5.3",name:"Water proofing",dur:3,start:"04/08/2025",pred:["5.1"],crit:false,phase:"Basement"},
+  {id:"5.4",name:"Concrete curing",dur:2,start:"07/08/2025",pred:["5.3"],crit:false,phase:"Basement"},
+  {id:"5.5",name:"Basement slab prep",dur:3,start:"04/08/2025",pred:["5.1"],crit:true,phase:"Basement"},
+  {id:"5.6",name:"Basement slab placement",dur:2,start:"07/08/2025",pred:["5.5"],crit:true,phase:"Basement"},
+  {id:"5.7",name:"Basement waterproofing",dur:2,start:"09/08/2025",pred:["5.6"],crit:false,phase:"Basement"},
+  {id:"5.8",name:"Parking layout",dur:2,start:"12/08/2025",pred:["5.7"],crit:false,phase:"Basement"},
+  {id:"6.0.1",name:"Column shuttering (GF)",dur:5,start:"09/08/2025",pred:["5.6"],crit:true,phase:"GF Structure"},
+  {id:"6.0.2",name:"Curing & deshuttering (GF)",dur:4,start:"15/08/2025",pred:["6.0.1"],crit:true,phase:"GF Structure"},
+  {id:"6.0.3",name:"Beam shuttering (GF)",dur:4,start:"20/08/2025",pred:["6.0.2"],crit:true,phase:"GF Structure"},
+  {id:"6.0.4",name:"Beam curing (GF)",dur:4,start:"25/08/2025",pred:["6.0.3"],crit:true,phase:"GF Structure"},
+  {id:"6.0.5",name:"Slab preparation (GF)",dur:3,start:"29/08/2025",pred:["6.0.4"],crit:true,phase:"GF Structure"},
+  {id:"6.0.6",name:"Slab placement (GF)",dur:2,start:"02/09/2025",pred:["6.0.5"],crit:true,phase:"GF Structure"},
+  {id:"6.0.7",name:"Lift shaft & stairs (GF)",dur:5,start:"29/08/2025",pred:["6.0.4"],crit:true,phase:"GF Structure"},
+  {id:"6.0.8",name:"Curing (GF)",dur:5,start:"04/09/2025",pred:["6.0.6","6.0.7"],crit:true,phase:"GF Structure"},
+  {id:"6.0.9",name:"Compound wall",dur:3,start:"29/08/2025",pred:["6.0.4"],crit:false,phase:"GF Structure"},
+  {id:"6.1.1",name:"Column shuttering (F1)",dur:4,start:"10/09/2025",pred:["6.0.8"],crit:true,phase:"Floor 1"},
+  {id:"6.1.2",name:"Curing & deshuttering (F1)",dur:4,start:"15/09/2025",pred:["6.1.1"],crit:true,phase:"Floor 1"},
+  {id:"6.1.3",name:"Beam shuttering (F1)",dur:3,start:"19/09/2025",pred:["6.1.2"],crit:true,phase:"Floor 1"},
+  {id:"6.1.4",name:"Beam curing (F1)",dur:4,start:"23/09/2025",pred:["6.1.3"],crit:true,phase:"Floor 1"},
+  {id:"6.1.5",name:"Slab preparation (F1)",dur:3,start:"27/09/2025",pred:["6.1.4"],crit:true,phase:"Floor 1"},
+  {id:"6.1.6",name:"Slab placement (F1)",dur:2,start:"01/10/2025",pred:["6.1.5"],crit:true,phase:"Floor 1"},
+  {id:"6.1.7",name:"Bricks & plaster (F1)",dur:5,start:"03/10/2025",pred:["6.1.6"],crit:false,phase:"Floor 1"},
+  {id:"6.1.8",name:"Curing (F1)",dur:4,start:"09/10/2025",pred:["6.1.7"],crit:false,phase:"Floor 1"},
+  {id:"6.2.1",name:"Column shuttering (F2)",dur:4,start:"03/10/2025",pred:["6.1.6"],crit:true,phase:"Floor 2"},
+  {id:"6.2.2",name:"Curing & deshuttering (F2)",dur:4,start:"08/10/2025",pred:["6.2.1"],crit:true,phase:"Floor 2"},
+  {id:"6.2.3",name:"Beam shuttering (F2)",dur:3,start:"13/10/2025",pred:["6.2.2"],crit:true,phase:"Floor 2"},
+  {id:"6.2.4",name:"Beam curing (F2)",dur:4,start:"16/10/2025",pred:["6.2.3"],crit:true,phase:"Floor 2"},
+  {id:"6.2.5",name:"Slab preparation (F2)",dur:3,start:"21/10/2025",pred:["6.2.4"],crit:true,phase:"Floor 2"},
+  {id:"6.2.6",name:"Slab placement (F2)",dur:2,start:"24/10/2025",pred:["6.2.5"],crit:true,phase:"Floor 2"},
+  {id:"6.2.7",name:"Bricks & plaster (F2)",dur:5,start:"27/10/2025",pred:["6.2.6"],crit:false,phase:"Floor 2"},
+  {id:"6.2.8",name:"Curing (F2)",dur:4,start:"01/11/2025",pred:["6.2.7"],crit:false,phase:"Floor 2"},
+  {id:"6.3.1",name:"Column shuttering (F3)",dur:4,start:"27/10/2025",pred:["6.2.6"],crit:true,phase:"Floor 3"},
+  {id:"6.3.2",name:"Curing & deshuttering (F3)",dur:4,start:"31/10/2025",pred:["6.3.1"],crit:true,phase:"Floor 3"},
+  {id:"6.3.3",name:"Beam shuttering (F3)",dur:3,start:"05/11/2025",pred:["6.3.2"],crit:true,phase:"Floor 3"},
+  {id:"6.3.4",name:"Beam curing (F3)",dur:4,start:"08/11/2025",pred:["6.3.3"],crit:true,phase:"Floor 3"},
+  {id:"6.3.5",name:"Slab preparation (F3)",dur:3,start:"13/11/2025",pred:["6.3.4"],crit:true,phase:"Floor 3"},
+  {id:"6.3.6",name:"Slab placement (F3)",dur:2,start:"17/11/2025",pred:["6.3.5"],crit:true,phase:"Floor 3"},
+  {id:"6.3.7",name:"Bricks & plaster (F3)",dur:5,start:"19/11/2025",pred:["6.3.6"],crit:false,phase:"Floor 3"},
+  {id:"6.3.8",name:"Curing (F3)",dur:4,start:"25/11/2025",pred:["6.3.7"],crit:false,phase:"Floor 3"},
+  {id:"6.4.1",name:"Column shuttering (F4)",dur:4,start:"19/11/2025",pred:["6.3.6"],crit:true,phase:"Floor 4"},
+  {id:"6.4.2",name:"Curing & deshuttering (F4)",dur:4,start:"24/11/2025",pred:["6.4.1"],crit:true,phase:"Floor 4"},
+  {id:"6.4.3",name:"Beam shuttering (F4)",dur:3,start:"28/11/2025",pred:["6.4.2"],crit:true,phase:"Floor 4"},
+  {id:"6.4.4",name:"Beam curing (F4)",dur:4,start:"02/12/2025",pred:["6.4.3"],crit:true,phase:"Floor 4"},
+  {id:"6.4.5",name:"Slab preparation (F4)",dur:3,start:"06/12/2025",pred:["6.4.4"],crit:true,phase:"Floor 4"},
+  {id:"6.4.6",name:"Slab placement (F4)",dur:2,start:"10/12/2025",pred:["6.4.5"],crit:true,phase:"Floor 4"},
+  {id:"6.4.7",name:"Bricks & plaster (F4)",dur:5,start:"12/12/2025",pred:["6.4.6"],crit:false,phase:"Floor 4"},
+  {id:"6.4.8",name:"Curing (F4)",dur:4,start:"18/12/2025",pred:["6.4.7"],crit:false,phase:"Floor 4"},
+  {id:"6.5.1",name:"Column shuttering (F5)",dur:4,start:"12/12/2025",pred:["6.4.6"],crit:true,phase:"Floor 5"},
+  {id:"6.5.2",name:"Curing & deshuttering (F5)",dur:4,start:"17/12/2025",pred:["6.5.1"],crit:true,phase:"Floor 5"},
+  {id:"6.5.3",name:"Beam shuttering (F5)",dur:3,start:"22/12/2025",pred:["6.5.2"],crit:true,phase:"Floor 5"},
+  {id:"6.5.4",name:"Beam curing (F5)",dur:4,start:"25/12/2025",pred:["6.5.3"],crit:true,phase:"Floor 5"},
+  {id:"6.5.5",name:"Slab preparation (F5)",dur:3,start:"30/12/2025",pred:["6.5.4"],crit:true,phase:"Floor 5"},
+  {id:"6.5.6",name:"Slab placement (F5)",dur:2,start:"02/01/2026",pred:["6.5.5"],crit:true,phase:"Floor 5"},
+  {id:"6.5.7",name:"Bricks & plaster (F5)",dur:5,start:"05/01/2026",pred:["6.5.6"],crit:false,phase:"Floor 5"},
+  {id:"6.5.8",name:"Curing (F5)",dur:4,start:"10/01/2026",pred:["6.5.7"],crit:false,phase:"Floor 5"},
+  {id:"6.6.1",name:"Column shuttering (F6)",dur:4,start:"05/01/2026",pred:["6.5.6"],crit:true,phase:"Floor 6"},
+  {id:"6.6.2",name:"Curing & deshuttering (F6)",dur:4,start:"09/01/2026",pred:["6.6.1"],crit:true,phase:"Floor 6"},
+  {id:"6.6.3",name:"Beam shuttering (F6)",dur:3,start:"14/01/2026",pred:["6.6.2"],crit:true,phase:"Floor 6"},
+  {id:"6.6.4",name:"Beam curing (F6)",dur:4,start:"17/01/2026",pred:["6.6.3"],crit:true,phase:"Floor 6"},
+  {id:"6.6.5",name:"Slab preparation (F6)",dur:3,start:"22/01/2026",pred:["6.6.4"],crit:true,phase:"Floor 6"},
+  {id:"6.6.6",name:"Slab placement (F6)",dur:2,start:"26/01/2026",pred:["6.6.5"],crit:true,phase:"Floor 6"},
+  {id:"6.6.7",name:"Bricks & plaster (F6)",dur:5,start:"28/01/2026",pred:["6.6.6"],crit:false,phase:"Floor 6"},
+  {id:"6.6.8",name:"Curing (F6)",dur:4,start:"03/02/2026",pred:["6.6.7"],crit:false,phase:"Floor 6"},
+  {id:"6.R.1",name:"Roof slab preparation",dur:3,start:"28/01/2026",pred:["6.6.6"],crit:true,phase:"Roof"},
+  {id:"6.R.2",name:"Slab inspection",dur:1,start:"31/01/2026",pred:["6.R.1"],crit:true,phase:"Roof"},
+  {id:"6.R.3",name:"Pouring roof slab & curing",dur:7,start:"02/02/2026",pred:["6.R.2"],crit:true,phase:"Roof"},
+  {id:"6.R.4",name:"Water tank installation",dur:2,start:"10/02/2026",pred:["6.R.3"],crit:false,phase:"Roof"},
+  {id:"6.R.5",name:"Terrace waterproofing",dur:2,start:"10/02/2026",pred:["6.R.3"],crit:true,phase:"Roof"},
+  {id:"6.R.6",name:"Roof tiling & finish",dur:4,start:"12/02/2026",pred:["6.R.5"],crit:true,phase:"Roof"},
+  {id:"6.D.1",name:"Door & window frames",dur:8,start:"23/12/2025",pred:["6.4.8"],crit:false,phase:"Finishes"},
+  {id:"6.D.2",name:"Doors & windows install",dur:8,start:"01/01/2026",pred:["6.D.1"],crit:false,phase:"Finishes"},
+  {id:"6.P.1",name:"Plumbing layout",dur:3,start:"10/01/2026",pred:["6.D.2"],crit:false,phase:"MEP"},
+  {id:"6.P.2",name:"Floor plumbing",dur:8,start:"14/01/2026",pred:["6.P.1"],crit:false,phase:"MEP"},
+  {id:"6.P.3",name:"Sanitary appliances",dur:5,start:"23/01/2026",pred:["6.P.2"],crit:false,phase:"MEP"},
+  {id:"6.E.1",name:"Set electric boxes",dur:3,start:"17/02/2026",pred:["6.I.1"],crit:false,phase:"MEP"},
+  {id:"6.E.2",name:"Electric service panel",dur:2,start:"20/02/2026",pred:["6.E.1"],crit:false,phase:"MEP"},
+  {id:"6.E.3",name:"Electrical rough wire",dur:8,start:"23/02/2026",pred:["6.E.2"],crit:false,phase:"MEP"},
+  {id:"6.E.4",name:"Lift / elevator install",dur:10,start:"04/09/2025",pred:["6.0.7"],crit:false,phase:"MEP"},
+  {id:"6.I.1",name:"Smoothening cement",dur:10,start:"17/02/2026",pred:["6.6.8","6.R.6"],crit:true,phase:"Interiors"},
+  {id:"6.I.2",name:"Wood finish flooring",dur:8,start:"28/02/2026",pred:["6.I.1"],crit:true,phase:"Interiors"},
+  {id:"6.I.3",name:"Tiling",dur:9,start:"28/02/2026",pred:["6.I.1"],crit:false,phase:"Interiors"},
+  {id:"6.I.4",name:"Terrace concrete & curing",dur:8,start:"17/02/2026",pred:["6.R.6"],crit:false,phase:"Interiors"},
+  {id:"6.I.5",name:"Insulation walls",dur:10,start:"10/03/2026",pred:["6.I.2"],crit:true,phase:"Interiors"},
+  {id:"6.I.6",name:"Drywall",dur:5,start:"21/03/2026",pred:["6.I.5"],crit:false,phase:"Interiors"},
+  {id:"6.I.7",name:"Balcony railings",dur:2,start:"21/03/2026",pred:["6.I.5"],crit:false,phase:"Interiors"},
+  {id:"6.I.8",name:"Painting & wallpaper",dur:12,start:"21/03/2026",pred:["6.I.5"],crit:true,phase:"Interiors"},
+  {id:"6.I.9",name:"Internal cleaning",dur:5,start:"04/04/2026",pred:["6.I.8"],crit:true,phase:"Interiors"},
+  {id:"6.X.1",name:"Exterior painting & trim",dur:10,start:"10/04/2026",pred:["6.I.9"],crit:true,phase:"Exterior"},
+  {id:"6.X.2",name:"Landscaping & parking",dur:8,start:"22/04/2026",pred:["6.X.1"],crit:false,phase:"Exterior"},
+  {id:"6.X.3",name:"Exterior cleaning",dur:3,start:"22/04/2026",pred:["6.X.1"],crit:true,phase:"Exterior"},
+  {id:"6.F.1",name:"Furniture",dur:3,start:"25/04/2026",pred:["6.X.3"],crit:true,phase:"Furnishing"},
+  {id:"6.F.2",name:"Washroom utilities",dur:3,start:"25/04/2026",pred:["6.X.3"],crit:false,phase:"Furnishing"},
+  {id:"6.F.3",name:"Curtains",dur:1,start:"29/04/2026",pred:["6.F.1"],crit:false,phase:"Furnishing"},
+  {id:"6.F.4",name:"Electronic fittings",dur:2,start:"29/04/2026",pred:["6.F.1"],crit:false,phase:"Furnishing"},
+  {id:"7.1",name:"Final inspection",dur:5,start:"29/04/2026",pred:["6.F.1"],crit:true,phase:"Handover"},
+  {id:"7.2",name:"Cleanup for occupancy",dur:8,start:"05/05/2026",pred:["7.1"],crit:true,phase:"Handover"},
+  {id:"7.3",name:"Final walkthrough",dur:5,start:"14/05/2026",pred:["7.2"],crit:true,phase:"Handover"},
+];
+
+// ── LAYOUT ENGINE ──
+const taskMap = {};
+tasks.forEach(t => taskMap[t.id] = t);
+
+const phases = [...new Set(tasks.map(t => t.phase))];
+const phaseColors = {
+  "Planning":"#a78bfa","Site Prep":"#818cf8","Earthwork":"#6366f1",
+  "Foundation":"#f59e0b","Basement":"#fb923c",
+  "GF Structure":"#34d399","Floor 1":"#2dd4bf","Floor 2":"#22d3ee",
+  "Floor 3":"#38bdf8","Floor 4":"#60a5fa","Floor 5":"#818cf8",
+  "Floor 6":"#a78bfa","Roof":"#c084fc",
+  "Finishes":"#f472b6","MEP":"#fb7185",
+  "Interiors":"#fbbf24","Exterior":"#a3e635",
+  "Furnishing":"#4ade80","Handover":"#34d399"
+};
+
+// Topological sort to assign columns
+const inDeg = {};
+const adj = {};
+tasks.forEach(t => { inDeg[t.id] = 0; adj[t.id] = []; });
+tasks.forEach(t => {
+  t.pred.forEach(p => {
+    if(adj[p]) { adj[p].push(t.id); inDeg[t.id]++; }
+  });
+});
+
+const col = {};
+const queue = tasks.filter(t => inDeg[t.id] === 0).map(t => t.id);
+queue.forEach(id => col[id] = 0);
+const order = [];
+while(queue.length) {
+  const cur = queue.shift();
+  order.push(cur);
+  adj[cur].forEach(nxt => {
+    col[nxt] = Math.max(col[nxt]||0, col[cur]+1);
+    if(--inDeg[nxt] === 0) queue.push(nxt);
+  });
+}
+
+// Assign rows within columns to minimize crossings
+const maxCol = Math.max(...Object.values(col));
+const colBuckets = {};
+order.forEach(id => {
+  const c = col[id];
+  if(!colBuckets[c]) colBuckets[c] = [];
+  colBuckets[c].push(id);
+});
+
+// Sort within each column by predecessor average row
+const rowAssign = {};
+// First column: sort by data order
+if(colBuckets[0]) colBuckets[0].forEach((id,i) => rowAssign[id] = i);
+
+for(let c = 1; c <= maxCol; c++) {
+  if(!colBuckets[c]) continue;
+  colBuckets[c].sort((a,b) => {
+    const aAvg = taskMap[a].pred.length ? taskMap[a].pred.reduce((s,p) => s + (rowAssign[p]||0),0) / taskMap[a].pred.length : 0;
+    const bAvg = taskMap[b].pred.length ? taskMap[b].pred.reduce((s,p) => s + (rowAssign[p]||0),0) / taskMap[b].pred.length : 0;
+    return aAvg - bAvg;
+  });
+  colBuckets[c].forEach((id,i) => rowAssign[id] = i);
+}
+
+// ── RENDER ──
+const NODE_W = 170, NODE_H = 52;
+const COL_GAP = 220, ROW_GAP = 72;
+const PAD_X = 80, PAD_Y = 120;
+
+const positions = {};
+tasks.forEach(t => {
+  const c = col[t.id], r = rowAssign[t.id];
+  positions[t.id] = {
+    x: PAD_X + c * COL_GAP,
+    y: PAD_Y + r * ROW_GAP
+  };
+});
+
+const totalW = PAD_X * 2 + (maxCol + 1) * COL_GAP;
+const maxRow = Math.max(...Object.values(rowAssign));
+const totalH = PAD_Y * 2 + (maxRow + 1) * ROW_GAP;
+
+const svg = document.getElementById('svg');
+svg.setAttribute('width', totalW);
+svg.setAttribute('height', totalH);
+svg.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
+
+// Defs
+svg.innerHTML = `
+<defs>
+  <marker id="arrow-crit" viewBox="0 0 10 7" refX="10" refY="3.5"
+    markerWidth="8" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 3.5 L 0 7 z" fill="var(--critical)" opacity="0.7"/>
+  </marker>
+  <marker id="arrow-nc" viewBox="0 0 10 7" refX="10" refY="3.5"
+    markerWidth="7" markerHeight="5" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 3.5 L 0 7 z" fill="var(--noncritical)" opacity="0.3"/>
+  </marker>
+</defs>`;
+
+// Draw edges
+const edgeGroup = document.createElementNS("http://www.w3.org/2000/svg","g");
+edgeGroup.id = "edges";
+tasks.forEach(t => {
+  t.pred.forEach(pId => {
+    if(!positions[pId]) return;
+    const from = positions[pId];
+    const to = positions[t.id];
+    const x1 = from.x + NODE_W, y1 = from.y + NODE_H/2;
+    const x2 = to.x, y2 = to.y + NODE_H/2;
+    const mx = (x1+x2)/2;
+
+    const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+    path.setAttribute("d", `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+    const bothCrit = t.crit && taskMap[pId] && taskMap[pId].crit;
+    path.setAttribute("class", bothCrit ? "edge-critical" : "edge-noncritical");
+    path.dataset.from = pId;
+    path.dataset.to = t.id;
+    edgeGroup.appendChild(path);
+  });
+});
+svg.appendChild(edgeGroup);
+
+// Draw phase background labels
+const phaseGroup = document.createElementNS("http://www.w3.org/2000/svg","g");
+const phaseCols = {};
+tasks.forEach(t => {
+  if(!phaseCols[t.phase]) phaseCols[t.phase] = {min:Infinity,max:-Infinity,minR:Infinity,maxR:-Infinity};
+  const c = col[t.id], r = rowAssign[t.id];
+  phaseCols[t.phase].min = Math.min(phaseCols[t.phase].min, c);
+  phaseCols[t.phase].max = Math.max(phaseCols[t.phase].max, c);
+  phaseCols[t.phase].minR = Math.min(phaseCols[t.phase].minR, r);
+  phaseCols[t.phase].maxR = Math.max(phaseCols[t.phase].maxR, r);
+});
+
+Object.entries(phaseCols).forEach(([phase, bounds]) => {
+  const x = PAD_X + bounds.min * COL_GAP;
+  const y = PAD_Y + bounds.minR * ROW_GAP - 20;
+  const text = document.createElementNS("http://www.w3.org/2000/svg","text");
+  text.setAttribute("x", x);
+  text.setAttribute("y", y);
+  text.setAttribute("class","phase-label");
+  text.setAttribute("fill", phaseColors[phase] || "var(--accent)");
+  text.textContent = phase;
+  phaseGroup.appendChild(text);
+});
+svg.appendChild(phaseGroup);
+
+// Draw nodes
+const nodeGroup = document.createElementNS("http://www.w3.org/2000/svg","g");
+nodeGroup.id = "nodes";
+tasks.forEach(t => {
+  const pos = positions[t.id];
+  const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+  g.setAttribute("class","node-group");
+  g.setAttribute("transform",`translate(${pos.x},${pos.y})`);
+  g.dataset.id = t.id;
+  g.dataset.phase = t.phase;
+
+  const rect = document.createElementNS("http://www.w3.org/2000/svg","rect");
+  rect.setAttribute("width", NODE_W);
+  rect.setAttribute("height", NODE_H);
+  rect.setAttribute("class", `node-body ${t.crit ? 'critical' : 'noncritical'}`);
+  g.appendChild(rect);
+
+  // Left color stripe
+  const stripe = document.createElementNS("http://www.w3.org/2000/svg","rect");
+  stripe.setAttribute("x", 0);
+  stripe.setAttribute("y", 0);
+  stripe.setAttribute("width", 4);
+  stripe.setAttribute("height", NODE_H);
+  stripe.setAttribute("rx", 2);
+  stripe.setAttribute("fill", phaseColors[t.phase] || "var(--accent)");
+  g.appendChild(stripe);
+
+  // Task ID
+  const idText = document.createElementNS("http://www.w3.org/2000/svg","text");
+  idText.setAttribute("x", 12);
+  idText.setAttribute("y", 16);
+  idText.setAttribute("class","node-id");
+  idText.setAttribute("fill", t.crit ? "var(--critical)" : "var(--noncritical)");
+  idText.textContent = t.id;
+  g.appendChild(idText);
+
+  // Duration badge
+  const durText = document.createElementNS("http://www.w3.org/2000/svg","text");
+  durText.setAttribute("x", NODE_W - 8);
+  durText.setAttribute("y", 16);
+  durText.setAttribute("class","node-dur");
+  durText.setAttribute("text-anchor","end");
+  durText.textContent = t.dur + "d";
+  g.appendChild(durText);
+
+  // Task name (truncated)
+  const nameText = document.createElementNS("http://www.w3.org/2000/svg","text");
+  nameText.setAttribute("x", 12);
+  nameText.setAttribute("y", 34);
+  nameText.setAttribute("class","node-name");
+  const truncName = t.name.length > 24 ? t.name.slice(0,22) + "…" : t.name;
+  nameText.textContent = truncName;
+  g.appendChild(nameText);
+
+  // Start date
+  const startText = document.createElementNS("http://www.w3.org/2000/svg","text");
+  startText.setAttribute("x", 12);
+  startText.setAttribute("y", 46);
+  startText.setAttribute("class","node-dur");
+  startText.textContent = t.start;
+  g.appendChild(startText);
+
+  // Tooltip events
+  g.addEventListener('mouseenter', (e) => showTooltip(e, t));
+  g.addEventListener('mouseleave', hideTooltip);
+
+  nodeGroup.appendChild(g);
+});
+svg.appendChild(nodeGroup);
+
+// ── TOOLTIP ──
+const tooltip = document.getElementById('tooltip');
+function showTooltip(e, t) {
+  const predStr = t.pred.length ? t.pred.join(', ') : 'None (start)';
+  const successors = tasks.filter(s => s.pred.includes(t.id)).map(s => s.id).join(', ') || 'None (end)';
+  tooltip.innerHTML = `
+    <div class="tt-id">${t.id}</div>
+    <div class="tt-name">${t.name}</div>
+    <div class="tt-meta">
+      Duration: <strong>${t.dur} days</strong><br>
+      Start: ${t.start}<br>
+      Phase: ${t.phase}<br>
+      Predecessors: ${predStr}<br>
+      Successors: ${successors}
+    </div>
+    <div class="tt-badge ${t.crit ? 'crit' : 'nc'}">${t.crit ? '● CRITICAL PATH' : '○ NON-CRITICAL'}</div>
+  `;
+  tooltip.classList.add('visible');
+  const rect = e.target.closest('.node-group').getBoundingClientRect();
+  tooltip.style.left = Math.min(rect.right + 12, window.innerWidth - 300) + 'px';
+  tooltip.style.top = rect.top + 'px';
+}
+function hideTooltip() { tooltip.classList.remove('visible'); }
+
+// ── PAN & ZOOM ──
+let scale = 0.42, panX = 0, panY = 0;
+let dragging = false, lastX, lastY;
+const wrap = document.getElementById('canvas-wrap');
+
+function applyTransform() {
+  svg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  svg.style.transformOrigin = '0 0';
+}
+applyTransform();
+
+wrap.addEventListener('mousedown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+wrap.addEventListener('mousemove', e => {
+  if(!dragging) return;
+  panX += e.clientX - lastX;
+  panY += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  applyTransform();
+});
+wrap.addEventListener('mouseup', () => dragging = false);
+wrap.addEventListener('mouseleave', () => dragging = false);
+
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 0.92 : 1.08;
+  const newScale = Math.max(0.1, Math.min(3, scale * delta));
+  // Zoom toward cursor
+  const rect = wrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  panX = mx - (mx - panX) * (newScale / scale);
+  panY = my - (my - panY) * (newScale / scale);
+  scale = newScale;
+  applyTransform();
+}, {passive: false});
+
+// Touch support
+let lastTouchDist = 0;
+wrap.addEventListener('touchstart', e => {
+  if(e.touches.length === 1) { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+  if(e.touches.length === 2) {
+    lastTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }
+});
+wrap.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if(e.touches.length === 1 && dragging) {
+    panX += e.touches[0].clientX - lastX;
+    panY += e.touches[0].clientY - lastY;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    applyTransform();
+  }
+  if(e.touches.length === 2) {
+    const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const delta = dist / lastTouchDist;
+    scale = Math.max(0.1, Math.min(3, scale * delta));
+    lastTouchDist = dist;
+    applyTransform();
+  }
+}, {passive: false});
+wrap.addEventListener('touchend', () => dragging = false);
+
+function zoomIn() { scale = Math.min(3, scale * 1.25); applyTransform(); }
+function zoomOut() { scale = Math.max(0.1, scale * 0.8); applyTransform(); }
+function resetView() { scale = 0.42; panX = 0; panY = 0; applyTransform(); }
+
+// ── PHASE FILTERS ──
+const filtersEl = document.getElementById('phaseFilters');
+let activePhase = null;
+
+const allPill = document.createElement('div');
+allPill.className = 'phase-pill active';
+allPill.textContent = 'All';
+allPill.onclick = () => filterPhase(null);
+filtersEl.appendChild(allPill);
+
+phases.forEach(p => {
+  const pill = document.createElement('div');
+  pill.className = 'phase-pill';
+  pill.textContent = p;
+  pill.dataset.phase = p;
+  pill.style.borderColor = phaseColors[p] || 'var(--border)';
+  pill.onclick = () => filterPhase(p);
+  filtersEl.appendChild(pill);
+});
+
+function filterPhase(phase) {
+  activePhase = phase;
+  document.querySelectorAll('.phase-pill').forEach(p => {
+    p.classList.toggle('active', phase === null ? p.textContent === 'All' : p.dataset.phase === phase);
+    if(p.classList.contains('active') && phase) {
+      p.style.background = phaseColors[phase];
+      p.style.borderColor = phaseColors[phase];
+    } else if(!p.classList.contains('active')) {
+      p.style.background = '';
+    }
+  });
+
+  document.querySelectorAll('.node-group').forEach(g => {
+    const match = !phase || g.dataset.phase === phase;
+    g.style.opacity = match ? 1 : 0.12;
+    g.style.transition = 'opacity 0.3s';
+  });
+
+  document.querySelectorAll('#edges path').forEach(p => {
+    const fromMatch = !phase || taskMap[p.dataset.from]?.phase === phase;
+    const toMatch = !phase || taskMap[p.dataset.to]?.phase === phase;
+    p.style.opacity = (fromMatch && toMatch) ? '' : '0.05';
+    p.style.transition = 'opacity 0.3s';
+  });
+}
+
+// ── STATS ──
+const critCount = tasks.filter(t => t.crit).length;
+const totalDur = tasks.reduce((s,t) => s + t.dur, 0);
+const statsBar = document.getElementById('statsBar');
+statsBar.innerHTML = `
+  <div class="stat-item"><div class="stat-val">${tasks.length}</div><div class="stat-label">Tasks</div></div>
+  <div class="stat-item"><div class="stat-val" style="color:var(--critical)">${critCount}</div><div class="stat-label">Critical</div></div>
+  <div class="stat-item"><div class="stat-val">${tasks.length - critCount}</div><div class="stat-label">Non-Crit</div></div>
+  <div class="stat-item"><div class="stat-val">${phases.length}</div><div class="stat-label">Phases</div></div>
+  <div class="stat-item"><div class="stat-val">≈350d</div><div class="stat-label">Duration</div></div>
+`;
+</script>
+</body>
+</html>
